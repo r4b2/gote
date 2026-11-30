@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE};
 use chrono::{Local, SecondsFormat};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
 use crate::crypto;
@@ -248,7 +247,7 @@ impl AuthManager {
 
     pub fn create_session(&mut self) -> String {
         let mut bytes = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut bytes);
+        rand::fill(&mut bytes);
         let id = URL_SAFE.encode(bytes);
         self.sessions
             .insert(id.clone(), Instant::now() + self.session_timeout);
