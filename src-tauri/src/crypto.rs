@@ -1,8 +1,7 @@
-use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
-use aes_gcm::{Aes256Gcm, Key, Nonce};
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use rand::RngCore;
 
 use crate::error::{AppError, Result};
 
@@ -20,21 +19,20 @@ pub fn derive_key(password: &str, salt: &[u8]) -> [u8; KEY_LEN] {
 
 pub fn generate_salt() -> [u8; SALT_LEN] {
     let mut salt = [0u8; SALT_LEN];
-    OsRng.fill_bytes(&mut salt);
+    rand::fill(&mut salt);
     salt
 }
 
 fn cipher(key: &[u8]) -> Result<Aes256Gcm> {
-    if key.len() != KEY_LEN {
-        return Err(AppError::msg("invalid key length"));
-    }
-    Ok(Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key)))
+    Aes256Gcm::new_from_slice(key).map_err(|_| AppError::msg("invalid key length"))
 }
 
 /// Returns `base64(STD)(nonce || ciphertext || tag)`.
 pub fn encrypt(plain: &[u8], key: &[u8]) -> Result<String> {
     let cipher = cipher(key)?;
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+    rand::fill(&mut nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
     let sealed = cipher
         .encrypt(&nonce, plain)
         .map_err(|_| AppError::msg("encryption failed"))?;
@@ -53,8 +51,9 @@ pub fn decrypt(b64: &str, key: &[u8]) -> Result<Vec<u8>> {
         return Err(AppError::msg("ciphertext too short"));
     }
     let (nonce, body) = data.split_at(NONCE_LEN);
+    let nonce = Nonce::try_from(nonce).map_err(|_| AppError::msg("invalid nonce"))?;
     cipher
-        .decrypt(Nonce::from_slice(nonce), body)
+        .decrypt(&nonce, body)
         .map_err(|_| AppError::msg("decryption failed"))
 }
 
