@@ -18,6 +18,10 @@ Download from the [latest release](https://github.com/yggdrion/gote/releases/lat
 
 - **Windows:** `gote-windows-amd64-setup.exe` (installer, no admin rights needed) or the portable `gote-windows-amd64.exe`
 - **macOS:** `gote-macos-arm64.dmg` (Apple Silicon) or `gote-macos-amd64.dmg` (Intel), or `brew install --cask yggdrion/tap/gote`
+- **Arch Linux:** build and install from source with the bundled PKGBUILD (to update, run it again):
+  ```sh
+  git clone https://github.com/yggdrion/gote.git && cd gote/packaging/arch && makepkg -si
+  ```
 
 The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn on first launch.
 

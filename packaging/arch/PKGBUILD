@@ -1,0 +1,43 @@
+# Builds gote from the latest main branch. Install: makepkg -si (run in this folder)
+pkgname=gote-git
+pkgver=1.8.1.r4.g5104473
+pkgrel=1
+pkgdesc="Secure encrypted note-taking app"
+arch=('x86_64' 'aarch64')
+url="https://github.com/yggdrion/gote"
+license=('unknown')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
+makedepends=('git' 'rust' 'bun' 'nodejs')
+provides=('gote')
+conflicts=('gote')
+options=('!lto')
+source=("gote::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd gote
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  cd gote
+  bun install --cwd frontend --frozen-lockfile
+  # the in-app updater has no Linux artifacts; pacman handles updates
+  frontend/node_modules/.bin/tauri build --no-bundle --config "{\"version\":\"${pkgver%%.r*}\"}"
+}
+
+package() {
+  cd gote
+  install -Dm755 src-tauri/target/release/gote "$pkgdir/usr/bin/gote"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/gote.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/gote.png"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/gote.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=gote
+Comment=$pkgdesc
+Exec=gote
+Icon=gote
+Categories=Office;
+DESKTOP
+}

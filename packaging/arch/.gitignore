@@ -1,0 +1,5 @@
+src/
+pkg/
+gote/
+*.pkg.tar.*
+.SRCINFO
