@@ -188,10 +188,6 @@ impl NoteStore {
         self.inner.write().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn data_dir(&self) -> PathBuf {
-        self.read().dir.clone()
-    }
-
     /// Sets the key, starts the watcher (once) and syncs from disk.
     pub fn load_notes(&self, key: [u8; 32]) -> Result<()> {
         let dir = {
@@ -384,31 +380,6 @@ impl NoteStore {
                 .collect(),
         )
     }
-
-    pub fn search(&self, query: &str) -> Vec<Note> {
-        let q = query.to_lowercase();
-        sorted(
-            self.read()
-                .notes
-                .values()
-                .filter(|n| n.content.to_lowercase().contains(&q))
-                .cloned()
-                .collect(),
-        )
-    }
-
-    /// Moves a note file to `<dir>/corrupted/<id>.json` and drops it from the cache.
-    pub fn move_to_corrupted(&self, id: &str) -> Result<()> {
-        ensure_valid_id(id)?;
-        let mut inner = self.write();
-        let corrupted = inner.dir.join("corrupted");
-        fs::create_dir_all(&corrupted)?;
-        let from = inner.note_path(id);
-        fs::rename(&from, corrupted.join(format!("{id}.json")))?;
-        inner.notes.remove(id);
-        inner.mod_times.remove(&from);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -587,15 +558,6 @@ mod tests {
     }
 
     #[test]
-    fn search_is_case_insensitive() {
-        let (_tmp, store) = empty_store();
-        store.create_note("Hello World", Category::Private).unwrap();
-        store.create_note("other", Category::Private).unwrap();
-        assert_eq!(store.search("hELLo").len(), 1);
-        assert_eq!(store.search("zzz").len(), 0);
-    }
-
-    #[test]
     fn rejects_invalid_id() {
         let (_tmp, store) = empty_store();
         assert_eq!(store.get_note("../x").unwrap_err().message(), "invalid id");
@@ -605,10 +567,6 @@ mod tests {
         );
         assert_eq!(
             store.permanently_delete("../../etc").unwrap_err().message(),
-            "invalid id"
-        );
-        assert_eq!(
-            store.move_to_corrupted("../x").unwrap_err().message(),
             "invalid id"
         );
     }
@@ -628,15 +586,6 @@ mod tests {
         store.clear();
         assert!(store.all_notes().is_empty());
         assert!(store.update_note("3caaec0b", "x").is_err());
-    }
-
-    #[test]
-    fn move_to_corrupted_moves_file() {
-        let (tmp, store) = fixture_store();
-        store.move_to_corrupted("abcdef01").unwrap();
-        assert!(!tmp.path().join("abcdef01.json").exists());
-        assert!(tmp.path().join("corrupted/abcdef01.json").exists());
-        assert_eq!(store.all_notes().len(), 2);
     }
 
     #[test]

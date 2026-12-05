@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde::Serialize;
 
 use crate::auth::AuthManager;
@@ -27,26 +27,6 @@ pub struct Settings {
     pub notes_path: String,
     #[serde(rename = "passwordHashPath")]
     pub password_hash_path: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ImageData {
-    pub id: String,
-    pub filename: String,
-    pub content_type: String,
-    pub size: i64,
-    pub created_at: DateTime<Utc>,
-    pub data: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ImageStats {
-    pub total_images: usize,
-    pub referenced_images: usize,
-    pub orphaned_images: usize,
-    pub total_references: usize,
-    pub total_size_bytes: i64,
-    pub total_size_mb: f64,
 }
 
 /// Everything needed to run a backup without holding the `AppCore` mutex.
@@ -344,16 +324,6 @@ impl AppCore {
 
     // ---- notes -------------------------------------------------------------------
 
-    pub fn get_all_notes(&mut self) -> Vec<NoteDto> {
-        if !self.check_session() {
-            return Vec::new();
-        }
-        self.store
-            .as_ref()
-            .map(|s| s.all_notes().iter().map(NoteDto::from).collect())
-            .unwrap_or_default()
-    }
-
     pub fn get_notes_by_category(&mut self, category: &str) -> Vec<NoteDto> {
         let Some(category) = Category::parse(category) else {
             return Vec::new();
@@ -372,24 +342,10 @@ impl AppCore {
             .unwrap_or_default()
     }
 
-    pub fn search_notes(&mut self, query: &str) -> Vec<NoteDto> {
-        if !self.check_session() {
-            return Vec::new();
-        }
-        self.store
-            .as_ref()
-            .map(|s| s.search(query).iter().map(NoteDto::from).collect())
-            .unwrap_or_default()
-    }
-
     pub fn get_note(&mut self, id: &str) -> Result<NoteDto> {
         self.require_auth()?;
         require_id(id)?;
         Ok(NoteDto::from(&self.store()?.get_note(id)?))
-    }
-
-    pub fn create_note(&mut self, content: &str) -> Result<NoteDto> {
-        self.create_note_with_category(content, "private")
     }
 
     pub fn create_note_with_category(&mut self, content: &str, category: &str) -> Result<NoteDto> {
@@ -427,18 +383,6 @@ impl AppCore {
         self.require_auth()?;
         require_id(id)?;
         Ok(NoteDto::from(&self.store()?.restore_from_trash(id)?))
-    }
-
-    /// Trash notes are deleted permanently (with orphan-image cleanup); others go to trash.
-    pub fn delete_note(&mut self, id: &str) -> Result<()> {
-        self.require_auth()?;
-        require_id(id)?;
-        let note = self.store()?.get_note(id)?;
-        if note.category == Category::Trash {
-            self.permanently_delete_inner(id)
-        } else {
-            self.store()?.move_to_trash(id).map(|_| ())
-        }
     }
 
     pub fn permanently_delete_note(&mut self, id: &str) -> Result<()> {
@@ -563,19 +507,6 @@ impl AppCore {
         self.images()?.store_image(&data, content_type, &filename)
     }
 
-    pub fn get_image(&mut self, image_id: &str) -> Result<ImageData> {
-        self.require_auth()?;
-        let (data, meta) = self.images()?.get_image(image_id)?;
-        Ok(ImageData {
-            id: meta.id,
-            filename: meta.filename,
-            content_type: meta.content_type,
-            size: meta.size,
-            created_at: meta.created_at,
-            data: STANDARD.encode(data),
-        })
-    }
-
     pub fn get_image_as_data_url(&mut self, image_id: &str) -> Result<String> {
         self.require_auth()?;
         let (data, meta) = self.images()?.get_image(image_id)?;
@@ -586,69 +517,33 @@ impl AppCore {
         ))
     }
 
-    pub fn delete_image(&mut self, image_id: &str) -> Result<()> {
-        self.require_auth()?;
-        self.images()?.delete_image(image_id)
-    }
-
-    pub fn list_images(&mut self) -> Result<Vec<Image>> {
-        self.require_auth()?;
-        self.images()?.list_images()
-    }
-
-    /// Image ids referenced by every note, plus the total number of references.
-    fn referenced_images(&self) -> Result<(HashSet<String>, usize)> {
-        let mut set = HashSet::new();
-        let mut total = 0;
-        for note in self.store()?.all_notes() {
-            let ids = extract_image_ids(&note.content);
-            total += ids.len();
-            set.extend(ids);
-        }
-        Ok((set, total))
-    }
-
-    pub fn cleanup_orphaned_images(&mut self) -> Result<usize> {
-        self.require_auth()?;
-        let all = self
-            .images()?
-            .list_images()
-            .map_err(|e| AppError::msg(format!("failed to list images: {e}")))?;
-        let (referenced, _) = self.referenced_images()?;
-        let mut cleaned = 0;
-        for image in all.iter().filter(|i| !referenced.contains(&i.id)) {
-            match self.images()?.delete_image(&image.id) {
-                Ok(()) => cleaned += 1,
-                Err(e) => log::warn!("failed to delete orphaned image {}: {e}", image.id),
-            }
-        }
-        Ok(cleaned)
-    }
-
-    pub fn get_image_stats(&mut self) -> Result<ImageStats> {
-        self.require_auth()?;
-        let all = self
-            .images()?
-            .list_images()
-            .map_err(|e| AppError::msg(format!("failed to list images: {e}")))?;
-        let (referenced, total_references) = self.referenced_images()?;
-        let total_size: i64 = all.iter().map(|i| i.size).sum();
-        let orphaned = all.iter().filter(|i| !referenced.contains(&i.id)).count();
-        Ok(ImageStats {
-            total_images: all.len(),
-            referenced_images: referenced.len(),
-            orphaned_images: orphaned,
-            total_references,
-            total_size_bytes: total_size,
-            total_size_mb: total_size as f64 / (1024.0 * 1024.0),
-        })
-    }
-
     /// Releases the file watcher (called on exit).
     pub fn shutdown(&mut self) {
         if let Some(store) = &self.store {
             store.clear();
         }
+    }
+}
+
+#[cfg(test)]
+impl AppCore {
+    pub fn get_all_notes(&mut self) -> Vec<NoteDto> {
+        if !self.check_session() {
+            return Vec::new();
+        }
+        self.store
+            .as_ref()
+            .map(|s| s.all_notes().iter().map(NoteDto::from).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn create_note(&mut self, content: &str) -> Result<NoteDto> {
+        self.create_note_with_category(content, "private")
+    }
+
+    pub fn list_images(&mut self) -> Result<Vec<Image>> {
+        self.require_auth()?;
+        self.images()?.list_images()
     }
 }
 
@@ -745,7 +640,6 @@ mod tests {
         assert_eq!(core.get_notes_by_category("private").len(), 1);
         assert!(core.get_notes_by_category("work").is_empty());
         assert!(core.get_notes_by_category("bogus").is_empty());
-        assert_eq!(core.search_notes("HI").len(), 1);
 
         // A restart with the persisted config sees the configured app and logs in.
         let mut again = AppCore::startup(env.config_path());
@@ -781,7 +675,6 @@ mod tests {
         assert_eq!(core.get_all_notes().len(), 1);
         core.logout();
         assert!(core.get_all_notes().is_empty());
-        assert!(core.search_notes("secret").is_empty());
         assert!(core.get_notes_by_category("private").is_empty());
         let e = core.create_note("x").unwrap_err().to_string();
         assert!(e.contains("session expired"), "{e}");
@@ -837,21 +730,6 @@ mod tests {
             "{url}"
         );
 
-        let img = core.get_image("0c93c8fc").unwrap();
-        assert_eq!(img.size, 12);
-        assert_eq!(img.filename, "clipboard_1700000000.png");
-        let stats = core.get_image_stats().unwrap();
-        assert_eq!(
-            (
-                stats.total_images,
-                stats.referenced_images,
-                stats.orphaned_images
-            ),
-            (1, 1, 0)
-        );
-        assert_eq!(stats.total_references, 1);
-        assert_eq!(stats.total_size_bytes, 12);
-
         let work = core.get_notes_by_category("work");
         assert_eq!(work.len(), 1);
         assert_eq!(work[0].id, "3caaec0b");
@@ -902,10 +780,8 @@ mod tests {
         let image_file = env.notes().join("images/0c93c8fc.json");
         core.create_note(work_note_with_image()).unwrap();
 
-        // delete_note on a normal note trashes; on a trashed note it deletes.
-        core.delete_note("3caaec0b").unwrap();
-        assert_eq!(core.get_note("3caaec0b").unwrap().category, "trash");
-        core.delete_note("3caaec0b").unwrap();
+        core.move_to_trash("3caaec0b").unwrap();
+        core.permanently_delete_note("3caaec0b").unwrap();
         assert!(core.get_note("3caaec0b").is_err());
         assert!(image_file.exists(), "still referenced by the second note");
     }
@@ -993,9 +869,6 @@ mod tests {
                 .starts_with("invalid image data")
         );
         assert_eq!(core.list_images().unwrap().len(), 3);
-        // All three are orphans: no note references them.
-        assert_eq!(core.cleanup_orphaned_images().unwrap(), 3);
-        assert!(core.list_images().unwrap().is_empty());
         core.logout();
         assert!(
             core.list_images()
@@ -1003,7 +876,7 @@ mod tests {
                 .to_string()
                 .contains("session expired")
         );
-        assert!(core.get_image(&img.id).is_err());
+        assert!(core.get_image_as_data_url(&img.id).is_err());
     }
 
     #[test]

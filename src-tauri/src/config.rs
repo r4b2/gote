@@ -50,14 +50,6 @@ impl Config {
         }
     }
 
-    /// Defaults relative to an explicit home directory.
-    pub fn defaults_for_home(home: &Path) -> Config {
-        Config {
-            notes_path: home.join("Documents").join("Gote").join("Notes"),
-            password_hash_path: config_dir_for(home).join("password_hash"),
-        }
-    }
-
     /// Loads the config at `path`; a missing file yields the defaults. Ensures the
     /// notes directory and the password hash file's parent directory exist.
     pub fn load_from(path: &Path) -> Result<Config> {
@@ -72,10 +64,6 @@ impl Config {
         Ok(config)
     }
 
-    pub fn load() -> Result<Config> {
-        Config::load_from(&config_file_path())
-    }
-
     pub fn save_to(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -83,10 +71,6 @@ impl Config {
         let data = serde_json::to_string_pretty(self)?;
         fs::write(path, data)?;
         Ok(())
-    }
-
-    pub fn save(&self) -> Result<()> {
-        self.save_to(&config_file_path())
     }
 }
 
@@ -114,16 +98,6 @@ mod tests {
         assert_eq!(loaded, cfg);
         assert!(cfg.notes_path.is_dir());
         assert!(cfg.password_hash_path.parent().unwrap().is_dir());
-    }
-
-    #[test]
-    fn defaults_layout() {
-        let c = Config::defaults_for_home(Path::new("/h"));
-        assert_eq!(c.notes_path, Path::new("/h/Documents/Gote/Notes"));
-        assert_eq!(
-            c.password_hash_path,
-            Path::new("/h/.config/gote/password_hash")
-        );
     }
 
     #[test]

@@ -1,29 +1,20 @@
 import "./style.css";
-import {
-  UI_CONSTANTS,
-  CSS_CLASSES,
-  ELEMENT_IDS,
-  MESSAGES,
-} from "./constants.js";
+import { UI_CONSTANTS } from "./constants.js";
 
 // Import backend API (Tauri commands)
 import {
   IsPasswordSet,
   SetPassword,
   VerifyPassword,
-  GetAllNotes,
   GetNote,
-  CreateNote,
   CreateNoteWithCategory,
   UpdateNote,
   UpdateNoteCategory,
-  DeleteNote,
   GetNotesByCategory,
   IsAuthenticated,
   MoveToTrash,
   RestoreFromTrash,
   PermanentlyDeleteNote,
-  SearchNotes,
   GetSettings,
   UpdateSettings,
   ResetApplication,
@@ -32,12 +23,7 @@ import {
   IsConfigured,
   CompleteInitialSetup,
   SaveImageFromClipboard,
-  GetImage,
-  DeleteImage,
-  ListImages,
   GetImageAsDataURL,
-  CleanupOrphanedImages,
-  GetImageStats,
 } from "./api.js";
 
 // Import Tauri plugins for clipboard and external links
@@ -322,9 +308,6 @@ function handleImageModalKeydown(e) {
     hideImageModal();
   }
 }
-
-// Make functions globally available for inline event handlers
-window.hideImageModal = hideImageModal;
 
 function setupEventListeners() {
   // Initial setup listener
@@ -760,10 +743,6 @@ function renderNotesList() {
   });
 }
 
-// Make some functions globally available for inline event handlers
-window.clearSearch = clearSearch;
-window.createNewNote = createNewNote;
-
 // Image handling functions
 function loadImagesInDOM(element) {
   const images = element.querySelectorAll("img[data-image-id]");
@@ -1016,16 +995,6 @@ async function createNoteFromClipboard() {
       newNoteFromClipboardBtn.textContent = "📋";
     }
   }
-}
-
-// Helper function to convert blob to base64
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(blob);
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = (error) => reject(error);
-  });
 }
 
 async function editNote(noteId) {
