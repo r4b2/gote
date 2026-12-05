@@ -11,8 +11,18 @@ use crate::error::{AppError, Result};
 const BACKUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 pub const BACKUPS_TO_KEEP: usize = 14;
 
+/// `backup-YYYYMMDD-HHMM.zip` only, so a user's own `backup-*.zip` is never pruned.
 fn is_backup_zip(name: &str) -> bool {
-    name.starts_with("backup-") && name.ends_with(".zip")
+    let Some(stamp) = name
+        .strip_prefix("backup-")
+        .and_then(|n| n.strip_suffix(".zip"))
+    else {
+        return false;
+    };
+    stamp.len() == 13
+        && stamp
+            .char_indices()
+            .all(|(i, c)| if i == 8 { c == '-' } else { c.is_ascii_digit() })
 }
 
 fn zip_err(e: zip::result::ZipError) -> AppError {
@@ -258,12 +268,16 @@ mod tests {
             fs::write(dir.join(format!("backup-202601{day:02}-0900.zip")), "z").unwrap();
         }
         fs::write(dir.join("notes.txt"), "mine").unwrap();
+        fs::write(dir.join("backup-2019-taxes.zip"), "mine").unwrap();
+        fs::write(dir.join("backup-old.zip"), "mine").unwrap();
         fs::write(dir.join("backup-20260120-0900.zip.tmp"), "partial").unwrap();
         assert_eq!(prune_old_backups(dir, 14).unwrap(), 2);
         assert!(!dir.join("backup-20260101-0900.zip").exists());
         assert!(!dir.join("backup-20260102-0900.zip").exists());
         assert!(dir.join("backup-20260103-0900.zip").exists());
         assert!(dir.join("notes.txt").exists());
+        assert!(dir.join("backup-2019-taxes.zip").exists());
+        assert!(dir.join("backup-old.zip").exists());
         assert!(dir.join("backup-20260120-0900.zip.tmp").exists());
     }
 
