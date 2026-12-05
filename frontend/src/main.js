@@ -1953,4 +1953,6 @@ function insertTextAtCursor(textArea, text) {
   const newCursorPos = start + text.length;
   textArea.setSelectionRange(newCursorPos, newCursorPos);
   textArea.focus();
+  // Setting .value fires no event; autosave and draft creation listen for "input".
+  textArea.dispatchEvent(new Event("input"));
 }
