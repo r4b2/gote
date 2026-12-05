@@ -1060,6 +1060,8 @@ function showEditor() {
     noteContent.addEventListener("input", async () => {
       // Handle draft mode - create note when user starts typing
       if (isDraftMode && noteContent.value.trim() !== "") {
+        // Claimed before the await so keystrokes during the create don't create more notes.
+        isDraftMode = false;
         try {
           // Create the note now that there's content
           const newNote = await callAPI(() =>
@@ -1067,7 +1069,6 @@ function showEditor() {
           );
           currentNote = newNote;
           originalNoteContent = newNote.content;
-          isDraftMode = false;
 
           // Add to notes list if we're in the same category
           if (draftCategory === currentCategory) {
@@ -1080,9 +1081,12 @@ function showEditor() {
           }
 
           console.log("Draft note created with initial content");
-          return; // Don't continue to autosave logic since we just created the note
+          // Run the normal autosave path so text typed during the create is saved too.
+          noteContent.dispatchEvent(new Event("input"));
+          return;
         } catch (error) {
           console.error("Error creating draft note:", error);
+          isDraftMode = true;
           return;
         }
       }
@@ -1161,6 +1165,7 @@ async function saveCurrentNote() {
       return;
     }
 
+    isDraftMode = false;
     try {
       // Create the note now
       const newNote = await callAPI(() =>
@@ -1168,7 +1173,6 @@ async function saveCurrentNote() {
       );
       currentNote = newNote;
       originalNoteContent = newNote.content;
-      isDraftMode = false;
 
       // Add to notes list if we're in the same category
       if (draftCategory === currentCategory) {
@@ -1194,6 +1198,7 @@ async function saveCurrentNote() {
       return;
     } catch (error) {
       console.error("Error creating draft note:", error);
+      isDraftMode = true;
       // Re-enable button on error
       if (saveNoteBtn) {
         saveNoteBtn.disabled = false;
