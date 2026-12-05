@@ -1,3 +1,17 @@
+## [1.9.1](https://github.com/yggdrion/gote/compare/v1.9.0...v1.9.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* auto-lock after sleep, synced-folder setup, backups and editor fixes from audit ([#100](https://github.com/yggdrion/gote/issues/100)) ([e4004cb](https://github.com/yggdrion/gote/commit/e4004cbcdf7ac24a14ea21f07ab5bdbaeccda843))
+
+### 📝 Documentation
+
+* add implementation plan for audit must/should fixes ([#99](https://github.com/yggdrion/gote/issues/99)) ([116a319](https://github.com/yggdrion/gote/commit/116a319f8bbc1d0e99ea53446a6355573dbf34e8))
+
+### 🔧 Chores
+
+* **github-actions:** Update github-actions ([#98](https://github.com/yggdrion/gote/issues/98)) ([4b15881](https://github.com/yggdrion/gote/commit/4b1588108199887054b6862c8b5feabda4f823fa))
+
 ## [1.9.0](https://github.com/yggdrion/gote/compare/v1.8.1...v1.9.0) (2026-12-05)
 
 ### ✨ Features
