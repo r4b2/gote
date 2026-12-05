@@ -141,6 +141,8 @@ async function initializeMarked() {
 
 // Auto-logout functionality
 let inactivityTimer = null;
+// shortcut: unbounded, holds every viewed image until logout; switch to a small LRU if memory becomes a problem.
+const imageDataUrlCache = new Map(); // id -> data URL
 let lastActivityTime = Date.now();
 const INACTIVITY_TIMEOUT = 30 * 60 * 1000; // 30 minutes in milliseconds
 
@@ -772,7 +774,11 @@ function loadImagesInDOM(element) {
     console.log(`Loading image ${index + 1}/${images.length}: ${imageId}`);
 
     try {
-      const dataUrl = await GetImageAsDataURL(imageId);
+      let dataUrl = imageDataUrlCache.get(imageId);
+      if (!dataUrl) {
+        dataUrl = await GetImageAsDataURL(imageId);
+        imageDataUrlCache.set(imageId, dataUrl);
+      }
       console.log(`Successfully loaded image ${imageId}, setting data URL`);
       img.src = dataUrl;
 
@@ -1773,6 +1779,7 @@ function ensureButtonsEnabled() {
 async function handleAutoLogout() {
   // Cleared first so a burst of events during the await logs out only once.
   currentUser = null;
+  imageDataUrlCache.clear();
 
   try {
     await Logout();
@@ -1828,6 +1835,7 @@ async function handleLogout() {
     try {
       await Logout();
       currentUser = null;
+      imageDataUrlCache.clear();
       // checkAuthState will clear the password field when showing login screen
       checkAuthState();
     } catch (error) {
