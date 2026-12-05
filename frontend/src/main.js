@@ -1600,7 +1600,34 @@ function hideCloseEditorModal() {
   closeEditorModal.style.display = "none";
 }
 
+let activityTrackingStarted = false;
+
+function idleTooLong() {
+  return Date.now() - lastActivityTime >= INACTIVITY_TIMEOUT;
+}
+
+function resetInactivityTimer() {
+  lastActivityTime = Date.now();
+
+  if (inactivityTimer) {
+    clearTimeout(inactivityTimer);
+  }
+
+  inactivityTimer = setTimeout(async () => {
+    if (currentUser && idleTooLong()) {
+      console.log("Auto-logout due to inactivity");
+      await handleAutoLogout();
+    }
+  }, INACTIVITY_TIMEOUT);
+}
+
 function startActivityTracking() {
+  resetInactivityTimer();
+
+  // Listeners and intervals live for the whole app; register them only on the first login.
+  if (activityTrackingStarted) return;
+  activityTrackingStarted = true;
+
   // Track user activity for auto-logout
   const activities = [
     "mousedown",
@@ -1609,21 +1636,6 @@ function startActivityTracking() {
     "scroll",
     "touchstart",
   ];
-
-  const resetTimer = () => {
-    lastActivityTime = Date.now();
-
-    if (inactivityTimer) {
-      clearTimeout(inactivityTimer);
-    }
-
-    inactivityTimer = setTimeout(async () => {
-      if (currentUser && Date.now() - lastActivityTime >= INACTIVITY_TIMEOUT) {
-        console.log("Auto-logout due to inactivity");
-        await handleAutoLogout();
-      }
-    }, INACTIVITY_TIMEOUT);
-  };
 
   // Also refresh session on activity (every 10 minutes at most)
   let lastSessionRefresh = Date.now();
@@ -1653,15 +1665,17 @@ function startActivityTracking() {
         // Ignore ambient events (e.g. mouse merely hovering an unfocused
         // window) so the app still locks while it sits in the background.
         if (!document.hasFocus()) return;
-        resetTimer();
+        // After a sleep the first event must not count as activity before the idle check.
+        if (currentUser && idleTooLong()) {
+          handleAutoLogout();
+          return;
+        }
+        resetInactivityTimer();
         refreshSession();
       },
       true
     );
   });
-
-  // Start the timer
-  resetTimer();
 
   // Also start periodic session validation
   startSessionValidation();
@@ -1674,6 +1688,10 @@ function startSessionValidation() {
   // Check session validity every 5 minutes
   setInterval(async () => {
     if (currentUser) {
+      if (idleTooLong()) {
+        await handleAutoLogout();
+        return;
+      }
       try {
         const valid = await IsAuthenticated();
         if (!valid) {
@@ -1691,6 +1709,10 @@ function startSessionValidation() {
 // Handle visibility change (standby/resume detection)
 async function handleVisibilityChange() {
   if (document.visibilityState === "visible" && currentUser) {
+    if (idleTooLong()) {
+      await handleAutoLogout();
+      return;
+    }
     console.log("App became visible, checking session status...");
 
     // Re-enable any buttons that might have been left disabled
@@ -1744,13 +1766,14 @@ function ensureButtonsEnabled() {
 }
 
 async function handleAutoLogout() {
+  // Cleared first so a burst of events during the await logs out only once.
+  currentUser = null;
+
   try {
     await Logout();
   } catch (error) {
     console.error("Error during auto-logout:", error);
   }
-
-  currentUser = null;
 
   // Clear any timers
   if (inactivityTimer) {
