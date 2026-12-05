@@ -1,29 +1,20 @@
 import "./style.css";
-import {
-  UI_CONSTANTS,
-  CSS_CLASSES,
-  ELEMENT_IDS,
-  MESSAGES,
-} from "./constants.js";
+import { UI_CONSTANTS } from "./constants.js";
 
 // Import backend API (Tauri commands)
 import {
   IsPasswordSet,
   SetPassword,
   VerifyPassword,
-  GetAllNotes,
   GetNote,
-  CreateNote,
   CreateNoteWithCategory,
   UpdateNote,
   UpdateNoteCategory,
-  DeleteNote,
   GetNotesByCategory,
   IsAuthenticated,
   MoveToTrash,
   RestoreFromTrash,
   PermanentlyDeleteNote,
-  SearchNotes,
   GetSettings,
   UpdateSettings,
   ResetApplication,
@@ -32,12 +23,7 @@ import {
   IsConfigured,
   CompleteInitialSetup,
   SaveImageFromClipboard,
-  GetImage,
-  DeleteImage,
-  ListImages,
   GetImageAsDataURL,
-  CleanupOrphanedImages,
-  GetImageStats,
 } from "./api.js";
 
 // Import Tauri plugins for clipboard and external links
@@ -141,6 +127,8 @@ async function initializeMarked() {
 
 // Auto-logout functionality
 let inactivityTimer = null;
+// shortcut: unbounded, holds every viewed image until logout; switch to a small LRU if memory becomes a problem.
+const imageDataUrlCache = new Map(); // id -> data URL
 let lastActivityTime = Date.now();
 const INACTIVITY_TIMEOUT = 30 * 60 * 1000; // 30 minutes in milliseconds
 
@@ -152,7 +140,8 @@ async function callAPI(apiCall) {
     // Check if this is a session expired error
     if (error.message && error.message.includes("session expired")) {
       console.log("Session expired during API call");
-      await handleAutoLogout();
+      // Already locked: a second logout would clear a password being typed.
+      if (currentUser) await handleAutoLogout();
       throw error; // Re-throw so caller knows the operation failed
     }
     throw error; // Re-throw other errors
@@ -321,9 +310,6 @@ function handleImageModalKeydown(e) {
   }
 }
 
-// Make functions globally available for inline event handlers
-window.hideImageModal = hideImageModal;
-
 function setupEventListeners() {
   // Initial setup listener
   completeSetupBtn.addEventListener("click", handleCompleteSetup);
@@ -468,6 +454,9 @@ async function checkAuthState() {
     const passwordSet = await IsPasswordSet();
     authScreen.style.display = "flex";
     mainApp.style.display = "none";
+    // Both sit above the login screen; Settings' "Back" would reveal the notes.
+    settingsScreen.style.display = "none";
+    hideImageModal();
 
     if (passwordSet) {
       passwordSetup.style.display = "none";
@@ -758,10 +747,6 @@ function renderNotesList() {
   });
 }
 
-// Make some functions globally available for inline event handlers
-window.clearSearch = clearSearch;
-window.createNewNote = createNewNote;
-
 // Image handling functions
 function loadImagesInDOM(element) {
   const images = element.querySelectorAll("img[data-image-id]");
@@ -772,7 +757,11 @@ function loadImagesInDOM(element) {
     console.log(`Loading image ${index + 1}/${images.length}: ${imageId}`);
 
     try {
-      const dataUrl = await GetImageAsDataURL(imageId);
+      let dataUrl = imageDataUrlCache.get(imageId);
+      if (!dataUrl) {
+        dataUrl = await GetImageAsDataURL(imageId);
+        imageDataUrlCache.set(imageId, dataUrl);
+      }
       console.log(`Successfully loaded image ${imageId}, setting data URL`);
       img.src = dataUrl;
 
@@ -1012,16 +1001,6 @@ async function createNoteFromClipboard() {
   }
 }
 
-// Helper function to convert blob to base64
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(blob);
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = (error) => reject(error);
-  });
-}
-
 async function editNote(noteId) {
   try {
     // Clear any pending autosave timer from previous editing session
@@ -1060,6 +1039,8 @@ function showEditor() {
     noteContent.addEventListener("input", async () => {
       // Handle draft mode - create note when user starts typing
       if (isDraftMode && noteContent.value.trim() !== "") {
+        // Claimed before the await so keystrokes during the create don't create more notes.
+        isDraftMode = false;
         try {
           // Create the note now that there's content
           const newNote = await callAPI(() =>
@@ -1067,7 +1048,6 @@ function showEditor() {
           );
           currentNote = newNote;
           originalNoteContent = newNote.content;
-          isDraftMode = false;
 
           // Add to notes list if we're in the same category
           if (draftCategory === currentCategory) {
@@ -1080,9 +1060,12 @@ function showEditor() {
           }
 
           console.log("Draft note created with initial content");
-          return; // Don't continue to autosave logic since we just created the note
+          // Run the normal autosave path so text typed during the create is saved too.
+          noteContent.dispatchEvent(new Event("input"));
+          return;
         } catch (error) {
           console.error("Error creating draft note:", error);
+          isDraftMode = true;
           return;
         }
       }
@@ -1161,6 +1144,7 @@ async function saveCurrentNote() {
       return;
     }
 
+    isDraftMode = false;
     try {
       // Create the note now
       const newNote = await callAPI(() =>
@@ -1168,7 +1152,6 @@ async function saveCurrentNote() {
       );
       currentNote = newNote;
       originalNoteContent = newNote.content;
-      isDraftMode = false;
 
       // Add to notes list if we're in the same category
       if (draftCategory === currentCategory) {
@@ -1194,6 +1177,7 @@ async function saveCurrentNote() {
       return;
     } catch (error) {
       console.error("Error creating draft note:", error);
+      isDraftMode = true;
       // Re-enable button on error
       if (saveNoteBtn) {
         saveNoteBtn.disabled = false;
@@ -1600,7 +1584,34 @@ function hideCloseEditorModal() {
   closeEditorModal.style.display = "none";
 }
 
+let activityTrackingStarted = false;
+
+function idleTooLong() {
+  return Date.now() - lastActivityTime >= INACTIVITY_TIMEOUT;
+}
+
+function resetInactivityTimer() {
+  lastActivityTime = Date.now();
+
+  if (inactivityTimer) {
+    clearTimeout(inactivityTimer);
+  }
+
+  inactivityTimer = setTimeout(async () => {
+    if (currentUser && idleTooLong()) {
+      console.log("Auto-logout due to inactivity");
+      await handleAutoLogout();
+    }
+  }, INACTIVITY_TIMEOUT);
+}
+
 function startActivityTracking() {
+  resetInactivityTimer();
+
+  // Listeners and intervals live for the whole app; register them only on the first login.
+  if (activityTrackingStarted) return;
+  activityTrackingStarted = true;
+
   // Track user activity for auto-logout
   const activities = [
     "mousedown",
@@ -1609,21 +1620,6 @@ function startActivityTracking() {
     "scroll",
     "touchstart",
   ];
-
-  const resetTimer = () => {
-    lastActivityTime = Date.now();
-
-    if (inactivityTimer) {
-      clearTimeout(inactivityTimer);
-    }
-
-    inactivityTimer = setTimeout(async () => {
-      if (currentUser && Date.now() - lastActivityTime >= INACTIVITY_TIMEOUT) {
-        console.log("Auto-logout due to inactivity");
-        await handleAutoLogout();
-      }
-    }, INACTIVITY_TIMEOUT);
-  };
 
   // Also refresh session on activity (every 10 minutes at most)
   let lastSessionRefresh = Date.now();
@@ -1649,19 +1645,22 @@ function startActivityTracking() {
   activities.forEach((activity) => {
     document.addEventListener(
       activity,
-      () => {
+      (event) => {
         // Ignore ambient events (e.g. mouse merely hovering an unfocused
         // window) so the app still locks while it sits in the background.
         if (!document.hasFocus()) return;
-        resetTimer();
+        // After a sleep the first event must not count as activity before the idle check.
+        if (currentUser && idleTooLong()) {
+          event.preventDefault(); // the waking keystroke must not land in the note
+          handleAutoLogout();
+          return;
+        }
+        resetInactivityTimer();
         refreshSession();
       },
       true
     );
   });
-
-  // Start the timer
-  resetTimer();
 
   // Also start periodic session validation
   startSessionValidation();
@@ -1674,6 +1673,10 @@ function startSessionValidation() {
   // Check session validity every 5 minutes
   setInterval(async () => {
     if (currentUser) {
+      if (idleTooLong()) {
+        await handleAutoLogout();
+        return;
+      }
       try {
         const valid = await IsAuthenticated();
         if (!valid) {
@@ -1691,6 +1694,10 @@ function startSessionValidation() {
 // Handle visibility change (standby/resume detection)
 async function handleVisibilityChange() {
   if (document.visibilityState === "visible" && currentUser) {
+    if (idleTooLong()) {
+      await handleAutoLogout();
+      return;
+    }
     console.log("App became visible, checking session status...");
 
     // Re-enable any buttons that might have been left disabled
@@ -1744,13 +1751,15 @@ function ensureButtonsEnabled() {
 }
 
 async function handleAutoLogout() {
+  // Cleared first so a burst of events during the await logs out only once.
+  currentUser = null;
+  imageDataUrlCache.clear();
+
   try {
     await Logout();
   } catch (error) {
     console.error("Error during auto-logout:", error);
   }
-
-  currentUser = null;
 
   // Clear any timers
   if (inactivityTimer) {
@@ -1772,9 +1781,27 @@ async function handleCreateBackup() {
 }
 
 async function handleSaveSettings() {
-  // Placeholder for save settings functionality
-  console.log("Save settings functionality not implemented yet");
-  alert("Settings saved");
+  try {
+    await callAPI(() =>
+      UpdateSettings(
+        notesPathInput.value.trim(),
+        passwordHashPathInput.value.trim()
+      )
+    );
+  } catch (error) {
+    if (error.message && error.message.includes("session expired")) {
+      settingsScreen.style.display = "none"; // callAPI already showed the login screen
+    } else {
+      alert("Failed to save settings: " + error.message);
+    }
+    return;
+  }
+
+  // The backend logged out and reloaded its stores from the new paths.
+  closeEditor();
+  settingsScreen.style.display = "none";
+  alert("Settings saved. Please log in again.");
+  await handleAutoLogout();
 }
 
 async function handleLogout() {
@@ -1782,6 +1809,7 @@ async function handleLogout() {
     try {
       await Logout();
       currentUser = null;
+      imageDataUrlCache.clear();
       // checkAuthState will clear the password field when showing login screen
       checkAuthState();
     } catch (error) {
@@ -1907,4 +1935,6 @@ function insertTextAtCursor(textArea, text) {
   const newCursorPos = start + text.length;
   textArea.setSelectionRange(newCursorPos, newCursorPos);
   textArea.focus();
+  // Setting .value fires no event; autosave and draft creation listen for "input".
+  textArea.dispatchEvent(new Event("input"));
 }

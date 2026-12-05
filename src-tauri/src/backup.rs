@@ -9,6 +9,21 @@ use zip::write::SimpleFileOptions;
 use crate::error::{AppError, Result};
 
 const BACKUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+pub const BACKUPS_TO_KEEP: usize = 14;
+
+/// `backup-YYYYMMDD-HHMM.zip` only, so a user's own `backup-*.zip` is never pruned.
+fn is_backup_zip(name: &str) -> bool {
+    let Some(stamp) = name
+        .strip_prefix("backup-")
+        .and_then(|n| n.strip_suffix(".zip"))
+    else {
+        return false;
+    };
+    stamp.len() == 13
+        && stamp
+            .char_indices()
+            .all(|(i, c)| if i == 8 { c == '-' } else { c.is_ascii_digit() })
+}
 
 fn zip_err(e: zip::result::ZipError) -> AppError {
     AppError::msg(format!("backup failed: {e}"))
@@ -95,6 +110,10 @@ pub fn backup_notes(notes_dir: &Path) -> Result<PathBuf> {
         Ok(()) => {
             // Replaces an existing backup of the same minute.
             fs::rename(&tmp_path, &zip_path)?;
+            // A pruning failure must not fail the backup that just succeeded.
+            if let Err(e) = prune_old_backups(&backups_dir, BACKUPS_TO_KEEP) {
+                log::warn!("backup: pruning old backups failed: {e}");
+            }
             Ok(zip_path)
         }
         Err(e) => {
@@ -104,15 +123,29 @@ pub fn backup_notes(notes_dir: &Path) -> Result<PathBuf> {
     }
 }
 
+/// Deletes all but the newest `keep` `backup-*.zip` files in `backups_dir` and
+/// returns how many it deleted. The `YYYYMMDD-HHMM` stamp sorts chronologically.
+pub fn prune_old_backups(backups_dir: &Path, keep: usize) -> io::Result<usize> {
+    let mut names: Vec<String> = fs::read_dir(backups_dir)?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| is_backup_zip(n))
+        .collect();
+    names.sort();
+    let excess = names.len().saturating_sub(keep);
+    for name in &names[..excess] {
+        fs::remove_file(backups_dir.join(name))?;
+    }
+    Ok(excess)
+}
+
 /// Modification time of the newest `backup-*.zip` in `<notesDir>/backups`.
 pub fn latest_backup_mtime(notes_dir: &Path) -> Option<SystemTime> {
     fs::read_dir(notes_dir.join("backups"))
         .ok()?
         .flatten()
-        .filter(|e| {
-            let n = e.file_name().to_string_lossy().into_owned();
-            n.starts_with("backup-") && n.ends_with(".zip")
-        })
+        .filter(|e| is_backup_zip(&e.file_name().to_string_lossy()))
         .filter_map(|e| e.metadata().ok()?.modified().ok())
         .max()
 }
@@ -225,5 +258,49 @@ mod tests {
         assert!(!backup_is_due(notes, now + Duration::from_secs(23 * 3600)));
         assert!(backup_is_due(notes, now + Duration::from_secs(25 * 3600)));
         assert!(latest_backup_mtime(notes).is_some());
+    }
+
+    #[test]
+    fn prune_keeps_newest_backups() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        for day in 1..=16 {
+            fs::write(dir.join(format!("backup-202601{day:02}-0900.zip")), "z").unwrap();
+        }
+        fs::write(dir.join("notes.txt"), "mine").unwrap();
+        fs::write(dir.join("backup-2019-taxes.zip"), "mine").unwrap();
+        fs::write(dir.join("backup-old.zip"), "mine").unwrap();
+        fs::write(dir.join("backup-20260120-0900.zip.tmp"), "partial").unwrap();
+        assert_eq!(prune_old_backups(dir, 14).unwrap(), 2);
+        assert!(!dir.join("backup-20260101-0900.zip").exists());
+        assert!(!dir.join("backup-20260102-0900.zip").exists());
+        assert!(dir.join("backup-20260103-0900.zip").exists());
+        assert!(dir.join("notes.txt").exists());
+        assert!(dir.join("backup-2019-taxes.zip").exists());
+        assert!(dir.join("backup-old.zip").exists());
+        assert!(dir.join("backup-20260120-0900.zip.tmp").exists());
+    }
+
+    #[test]
+    fn backup_notes_prunes_old_backups() {
+        let tmp = tempfile::tempdir().unwrap();
+        let notes = tmp.path().join("notes");
+        copy_dir(&Path::new(FIXTURES).join("notes"), &notes);
+        let backups = notes.join("backups");
+        fs::create_dir_all(&backups).unwrap();
+        for day in 1..=14 {
+            fs::write(backups.join(format!("backup-202001{day:02}-0000.zip")), "z").unwrap();
+        }
+        backup_notes(&notes).unwrap();
+        let zips = fs::read_dir(&backups)
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                n.starts_with("backup-") && n.ends_with(".zip")
+            })
+            .count();
+        assert_eq!(zips, BACKUPS_TO_KEEP);
+        assert!(!backups.join("backup-20200101-0000.zip").exists());
     }
 }

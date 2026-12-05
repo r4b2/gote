@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE};
@@ -44,7 +44,8 @@ pub struct AuthManager {
     password_hash_path: PathBuf,
     notes_dir: PathBuf,
     current_salt: Option<Vec<u8>>,
-    sessions: HashMap<String, Instant>,
+    // Wall clock: Instant stops during suspend on Linux/macOS, so the lock would never fire after sleep.
+    sessions: HashMap<String, SystemTime>,
     pub session_timeout: Duration,
 }
 
@@ -139,6 +140,16 @@ impl AuthManager {
             log::warn!("could not save cross-platform config: {e}");
         }
         Ok(())
+    }
+
+    /// True when the notes folder already belongs to a synced setup whose notes
+    /// do not decrypt with `password`. Ignores the local hash file, which may be
+    /// stale from an earlier install, and writes nothing.
+    pub fn synced_folder_rejects(&self, password: &str) -> bool {
+        match self.load_cross_platform_salt() {
+            Ok(salt) => !self.verify_with_cross_platform_data(password, &salt, true),
+            Err(_) => false,
+        }
     }
 
     pub fn verify_password(&mut self, password: &str) -> bool {
@@ -250,7 +261,7 @@ impl AuthManager {
         rand::fill(&mut bytes);
         let id = URL_SAFE.encode(bytes);
         self.sessions
-            .insert(id.clone(), Instant::now() + self.session_timeout);
+            .insert(id.clone(), SystemTime::now() + self.session_timeout);
         id
     }
 
@@ -258,13 +269,13 @@ impl AuthManager {
     pub fn validate_session(&mut self, id: &str) -> bool {
         match self.sessions.get(id).copied() {
             None => false,
-            Some(expires) if Instant::now() > expires => {
+            Some(expires) if SystemTime::now() > expires => {
                 self.sessions.remove(id);
                 false
             }
             Some(_) => {
                 self.sessions
-                    .insert(id.to_string(), Instant::now() + self.session_timeout);
+                    .insert(id.to_string(), SystemTime::now() + self.session_timeout);
                 true
             }
         }
@@ -275,7 +286,7 @@ impl AuthManager {
     }
 
     pub fn cleanup_expired(&mut self) {
-        let now = Instant::now();
+        let now = SystemTime::now();
         self.sessions.retain(|_, expires| now <= *expires);
     }
 
@@ -462,5 +473,17 @@ mod tests {
         assert!(!auth.has_session(&drop_me));
         auth.delete_session(&keep);
         assert!(!auth.validate_session(&keep));
+    }
+
+    #[test]
+    fn session_expiry_uses_wall_clock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut auth = AuthManager::new(tmp.path().join("h"), tmp.path().join("n"));
+        let id = auth.create_session();
+        // A suspend: the wall clock passed the expiry while the process was frozen.
+        auth.sessions
+            .insert(id.clone(), SystemTime::now() - Duration::from_secs(1));
+        assert!(!auth.validate_session(&id));
+        assert!(!auth.has_session(&id));
     }
 }

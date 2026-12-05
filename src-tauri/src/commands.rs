@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use tauri::State;
 
-use crate::app::{AppCore, ImageData, ImageStats, Settings};
+use crate::app::{AppCore, Settings};
 use crate::error::Result;
 use crate::models::{Image, NoteDto};
 
@@ -67,28 +67,13 @@ pub fn reset_application(state: Core<'_>) -> Result<()> {
 }
 
 #[tauri::command(async)]
-pub fn get_all_notes(state: Core<'_>) -> Vec<NoteDto> {
-    lock(&state).get_all_notes()
-}
-
-#[tauri::command(async)]
 pub fn get_notes_by_category(state: Core<'_>, category: String) -> Vec<NoteDto> {
     lock(&state).get_notes_by_category(&category)
 }
 
 #[tauri::command(async)]
-pub fn search_notes(state: Core<'_>, query: String) -> Vec<NoteDto> {
-    lock(&state).search_notes(&query)
-}
-
-#[tauri::command(async)]
 pub fn get_note(state: Core<'_>, id: String) -> Result<NoteDto> {
     lock(&state).get_note(&id)
-}
-
-#[tauri::command(async)]
-pub fn create_note(state: Core<'_>, content: String) -> Result<NoteDto> {
-    lock(&state).create_note(&content)
 }
 
 #[tauri::command(async)]
@@ -118,11 +103,6 @@ pub fn move_to_trash(state: Core<'_>, id: String) -> Result<NoteDto> {
 #[tauri::command(async)]
 pub fn restore_from_trash(state: Core<'_>, id: String) -> Result<NoteDto> {
     lock(&state).restore_from_trash(&id)
-}
-
-#[tauri::command(async)]
-pub fn delete_note(state: Core<'_>, id: String) -> Result<()> {
-    lock(&state).delete_note(&id)
 }
 
 #[tauri::command(async)]
@@ -161,31 +141,6 @@ pub fn save_image_from_clipboard(
 }
 
 #[tauri::command(async)]
-pub fn get_image(state: Core<'_>, image_id: String) -> Result<ImageData> {
-    lock(&state).get_image(&image_id)
-}
-
-#[tauri::command(async)]
 pub fn get_image_as_data_url(state: Core<'_>, image_id: String) -> Result<String> {
     lock(&state).get_image_as_data_url(&image_id)
-}
-
-#[tauri::command(async)]
-pub fn delete_image(state: Core<'_>, image_id: String) -> Result<()> {
-    lock(&state).delete_image(&image_id)
-}
-
-#[tauri::command(async)]
-pub fn list_images(state: Core<'_>) -> Result<Vec<Image>> {
-    lock(&state).list_images()
-}
-
-#[tauri::command(async)]
-pub fn cleanup_orphaned_images(state: Core<'_>) -> Result<usize> {
-    lock(&state).cleanup_orphaned_images()
-}
-
-#[tauri::command(async)]
-pub fn get_image_stats(state: Core<'_>) -> Result<ImageStats> {
-    lock(&state).get_image_stats()
 }
