@@ -1,3 +1,20 @@
+## [1.9.0](https://github.com/yggdrion/gote/compare/v1.8.1...v1.9.0) (2026-12-05)
+
+### ✨ Features
+
+* **ui:** custom title bar with frameless window ([#97](https://github.com/yggdrion/gote/issues/97)) ([6ce2f31](https://github.com/yggdrion/gote/commit/6ce2f31d9f2301bed78bd15b908ce639692de300))
+
+### 🔧 Chores
+
+* **github-actions:** Update crate-ci/typos action to v1.52.2 ([#88](https://github.com/yggdrion/gote/issues/88)) ([2ad5566](https://github.com/yggdrion/gote/commit/2ad556615fb37a92f9284833ff803c7e12e8bfa4))
+* **rust:** Update rust ([#94](https://github.com/yggdrion/gote/issues/94)) ([e8fd618](https://github.com/yggdrion/gote/commit/e8fd618c51d7b2b6d3f391b2fef8274a7f4fb23c))
+* **rust:** Update rust ([#95](https://github.com/yggdrion/gote/issues/95)) ([5104473](https://github.com/yggdrion/gote/commit/51044732413fc657270e148e7f63379a4fb3b3a9))
+* **tauri:** Update tauri ([#93](https://github.com/yggdrion/gote/issues/93)) ([b20cc62](https://github.com/yggdrion/gote/commit/b20cc626388ed0988587b6f35fc3dcc5ad2f8fbc))
+
+### 🏗️ Build
+
+* **arch:** add PKGBUILD for local Arch Linux install ([#96](https://github.com/yggdrion/gote/issues/96)) ([61899f5](https://github.com/yggdrion/gote/commit/61899f54e8fa6da7bdbcdba54c1b002b083333e2))
+
 ## [1.8.1](https://github.com/yggdrion/gote/compare/v1.8.0...v1.8.1) (2026-11-26)
 
 ### 🐛 Bug Fixes
