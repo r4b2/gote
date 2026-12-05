@@ -483,6 +483,7 @@ impl AppCore {
 
     /// Saves new paths, logs out and rebuilds the components for them.
     pub fn update_settings(&mut self, notes_path: &str, password_hash_path: &str) -> Result<()> {
+        self.require_auth()?;
         let notes_path = if notes_path.is_empty() {
             config::default_notes_path()
         } else {
@@ -1110,5 +1111,22 @@ mod tests {
             core.set_password("newpass1").unwrap_err().to_string(),
             "password is already set"
         );
+    }
+
+    #[test]
+    fn update_settings_requires_login() {
+        let env = Env::new();
+        let mut core = env.set_up();
+        core.logout();
+        let other = env.tmp.path().join("elsewhere");
+        let err = core
+            .update_settings(other.to_str().unwrap(), env.hash().to_str().unwrap())
+            .unwrap_err();
+        assert!(err.to_string().contains("session expired"));
+        assert_eq!(
+            core.get_settings().notes_path,
+            env.notes().to_str().unwrap()
+        );
+        assert!(!other.exists());
     }
 }

@@ -1800,9 +1800,27 @@ async function handleCreateBackup() {
 }
 
 async function handleSaveSettings() {
-  // Placeholder for save settings functionality
-  console.log("Save settings functionality not implemented yet");
-  alert("Settings saved");
+  try {
+    await callAPI(() =>
+      UpdateSettings(
+        notesPathInput.value.trim(),
+        passwordHashPathInput.value.trim()
+      )
+    );
+  } catch (error) {
+    if (error.message && error.message.includes("session expired")) {
+      settingsScreen.style.display = "none"; // callAPI already showed the login screen
+    } else {
+      alert("Failed to save settings: " + error.message);
+    }
+    return;
+  }
+
+  // The backend logged out and reloaded its stores from the new paths.
+  closeEditor();
+  settingsScreen.style.display = "none";
+  alert("Settings saved. Please log in again.");
+  await handleAutoLogout();
 }
 
 async function handleLogout() {
