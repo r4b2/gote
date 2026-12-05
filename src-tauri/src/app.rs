@@ -252,6 +252,12 @@ impl AppCore {
                 .map_err(|e| AppError::msg(format!("failed to create password directory: {e}")))?;
         }
 
+        if AuthManager::new(hash_path.clone(), notes_path.clone()).synced_folder_rejects(password) {
+            return Err(AppError::msg(
+                "password does not match the existing notes in this folder",
+            ));
+        }
+
         self.config = Config {
             notes_path,
             password_hash_path: hash_path,
@@ -276,6 +282,9 @@ impl AppCore {
 
     pub fn set_password(&mut self, password: &str) -> Result<()> {
         let auth = self.auth.as_mut().ok_or_else(not_initialized)?;
+        if !auth.is_first_time_setup() {
+            return Err(AppError::msg("password is already set"));
+        }
         auth.store_password_hash(password)
             .map_err(|e| AppError::msg(format!("failed to store password: {e}")))?;
         let key = auth
@@ -1022,5 +1031,84 @@ mod tests {
         assert!(!env.hash().exists());
         assert!(env.notes().join(format!("{}.json", note.id)).exists());
         assert!(!core.is_authenticated());
+    }
+
+    fn setup_into_fixtures(core: &mut AppCore, env: &Env, password: &str) -> Result<()> {
+        core.complete_initial_setup(
+            env.notes().to_str().unwrap(),
+            env.hash().to_str().unwrap(),
+            password,
+            password,
+        )
+    }
+
+    #[test]
+    fn setup_into_synced_folder_rejects_wrong_password() {
+        let env = Env::new();
+        copy_dir(&Path::new(FIXTURES).join("notes"), &env.notes());
+        let mut core = AppCore::startup(env.config_path());
+        let err = setup_into_fixtures(&mut core, &env, "wrongpass1").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "password does not match the existing notes in this folder"
+        );
+        assert!(!env.config_path().exists());
+        assert!(!env.hash().exists());
+    }
+
+    #[test]
+    fn setup_into_synced_folder_accepts_right_password() {
+        let env = Env::new();
+        copy_dir(&Path::new(FIXTURES).join("notes"), &env.notes());
+        let mut core = AppCore::startup(env.config_path());
+        setup_into_fixtures(&mut core, &env, "testpass123").unwrap();
+        assert!(!core.get_all_notes().is_empty());
+    }
+
+    #[test]
+    fn setup_into_synced_folder_ignores_stale_matching_local_hash() {
+        let env = Env::new();
+        env.set_up(); // local hash for "secret1", unrelated to the fixtures
+        let synced = env.tmp.path().join("synced");
+        copy_dir(&Path::new(FIXTURES).join("notes"), &synced);
+        let mut core = AppCore::startup(env.tmp.path().join("cfg2").join("config"));
+        let err = core
+            .complete_initial_setup(
+                synced.to_str().unwrap(),
+                env.hash().to_str().unwrap(),
+                "secret1",
+                "secret1",
+            )
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "password does not match the existing notes in this folder"
+        );
+    }
+
+    #[test]
+    fn setup_with_stale_local_hash_and_new_folder_succeeds() {
+        let env = Env::new();
+        env.set_up(); // leaves a password_hash for "secret1" at env.hash()
+        let mut core = AppCore::startup(env.tmp.path().join("cfg2").join("config"));
+        let fresh = env.tmp.path().join("fresh-notes");
+        core.complete_initial_setup(
+            fresh.to_str().unwrap(),
+            env.hash().to_str().unwrap(),
+            "other22",
+            "other22",
+        )
+        .unwrap();
+        assert!(core.is_authenticated());
+    }
+
+    #[test]
+    fn set_password_refuses_when_already_set() {
+        let env = Env::new();
+        let mut core = env.set_up();
+        assert_eq!(
+            core.set_password("newpass1").unwrap_err().to_string(),
+            "password is already set"
+        );
     }
 }

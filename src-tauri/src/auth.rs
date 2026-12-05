@@ -142,6 +142,16 @@ impl AuthManager {
         Ok(())
     }
 
+    /// True when the notes folder already belongs to a synced setup whose notes
+    /// do not decrypt with `password`. Ignores the local hash file, which may be
+    /// stale from an earlier install, and writes nothing.
+    pub fn synced_folder_rejects(&self, password: &str) -> bool {
+        match self.load_cross_platform_salt() {
+            Ok(salt) => !self.verify_with_cross_platform_data(password, &salt, true),
+            Err(_) => false,
+        }
+    }
+
     pub fn verify_password(&mut self, password: &str) -> bool {
         if self.is_first_time_setup() {
             return false;
