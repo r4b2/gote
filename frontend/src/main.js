@@ -44,6 +44,12 @@ import {
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { checkForUpdates, getAppVersion } from "./updater.js";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+const appWindow = getCurrentWindow();
+document.getElementById("titlebar-minimize").onclick = () => appWindow.minimize();
+document.getElementById("titlebar-maximize").onclick = () => appWindow.toggleMaximize();
+document.getElementById("titlebar-close").onclick = () => appWindow.close();
 
 // State management
 let currentUser = null;

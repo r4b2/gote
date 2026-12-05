@@ -16,6 +16,7 @@
         "title": "gote",
         "width": 1200,
         "height": 1000,
+        "decorations": false,
         "backgroundColor": "#ffffff"
       }
     ],

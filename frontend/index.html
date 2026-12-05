@@ -7,6 +7,14 @@
   </head>
 
   <body>
+    <div id="titlebar" data-tauri-drag-region>
+      <span class="titlebar-title" data-tauri-drag-region>gote</span>
+      <div class="titlebar-buttons">
+        <button id="titlebar-minimize" title="Minimize">&#x2212;</button>
+        <button id="titlebar-maximize" title="Maximize">&#x25A1;</button>
+        <button id="titlebar-close" class="titlebar-close" title="Close">&#x2715;</button>
+      </div>
+    </div>
     <div id="app">
       <!-- Initial Setup Screen -->
       <div id="initial-setup-screen" class="auth-screen" style="display: none">
