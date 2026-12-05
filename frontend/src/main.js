@@ -140,7 +140,8 @@ async function callAPI(apiCall) {
     // Check if this is a session expired error
     if (error.message && error.message.includes("session expired")) {
       console.log("Session expired during API call");
-      await handleAutoLogout();
+      // Already locked: a second logout would clear a password being typed.
+      if (currentUser) await handleAutoLogout();
       throw error; // Re-throw so caller knows the operation failed
     }
     throw error; // Re-throw other errors
@@ -453,6 +454,9 @@ async function checkAuthState() {
     const passwordSet = await IsPasswordSet();
     authScreen.style.display = "flex";
     mainApp.style.display = "none";
+    // Both sit above the login screen; Settings' "Back" would reveal the notes.
+    settingsScreen.style.display = "none";
+    hideImageModal();
 
     if (passwordSet) {
       passwordSetup.style.display = "none";
@@ -1641,12 +1645,13 @@ function startActivityTracking() {
   activities.forEach((activity) => {
     document.addEventListener(
       activity,
-      () => {
+      (event) => {
         // Ignore ambient events (e.g. mouse merely hovering an unfocused
         // window) so the app still locks while it sits in the background.
         if (!document.hasFocus()) return;
         // After a sleep the first event must not count as activity before the idle check.
         if (currentUser && idleTooLong()) {
+          event.preventDefault(); // the waking keystroke must not land in the note
           handleAutoLogout();
           return;
         }
