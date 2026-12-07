@@ -49,6 +49,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBMDMxMjdBQUU3OUI3NEYKUldSUHQzbXVlaElEK3JUM1NubXM5a1RlMWF0QVNtekRzWnYya2NETnR0bHJkN2toS1RPL0lGY0MK",
       "endpoints": [
+        "https://github.com/r4b2/gote/releases/latest/download/latest.json",
         "https://github.com/yggdrion/gote/releases/latest/download/latest.json"
       ],
       "windows": {
