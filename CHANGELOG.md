@@ -1,3 +1,9 @@
+## [1.9.2](https://github.com/r4b2/gote/compare/v1.9.1...v1.9.2) (2026-12-07)
+
+### 🐛 Bug Fixes
+
+* **updater:** check r4b2 for updates first ([#101](https://github.com/r4b2/gote/issues/101)) ([17a61be](https://github.com/r4b2/gote/commit/17a61be76eea1ae39f035a78ca1db244f1e2325c))
+
 ## [1.9.1](https://github.com/yggdrion/gote/compare/v1.9.0...v1.9.1) (2026-12-05)
 
 ### 🐛 Bug Fixes
