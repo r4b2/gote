@@ -190,7 +190,7 @@ jobs:
           # Updater manifest. The app fetches it from
           # releases/latest/download/latest.json and verifies each signature
           cd release-assets
-          BASE="https://github.com/yggdrion/gote/releases/download/v${VERSION}"
+          BASE="https://github.com/r4b2/gote/releases/download/v${VERSION}"
           for f in gote-macos-amd64.app.tar.gz gote-macos-arm64.app.tar.gz gote-windows-amd64-setup.exe; do
             test -f "$f" && test -f "$f.sig" || { echo "missing $f or its signature"; exit 1; }
           done
@@ -242,7 +242,7 @@ jobs:
           echo "Updating Homebrew tap for version $VERSION"
 
           # Clone the homebrew tap repository using the fine-grained token
-          git clone https://x-access-token:${{ secrets.HOMEBREW_TAP_TOKEN }}@github.com/yggdrion/homebrew-tap.git tap-repo
+          git clone https://x-access-token:${{ secrets.HOMEBREW_TAP_TOKEN }}@github.com/r4b2/homebrew-tap.git tap-repo
           cd tap-repo
 
           # Configure git
@@ -256,8 +256,8 @@ jobs:
           # Calculate SHA256 checksums for the release assets with retry logic
           for i in {1..5}; do
             echo "Attempt $i to download and calculate checksums..."
-            AMD64_SHA=$(curl -sL "https://github.com/yggdrion/gote/releases/download/v${VERSION}/gote-macos-amd64.app.zip" | shasum -a 256 | cut -d' ' -f1)
-            ARM64_SHA=$(curl -sL "https://github.com/yggdrion/gote/releases/download/v${VERSION}/gote-macos-arm64.app.zip" | shasum -a 256 | cut -d' ' -f1)
+            AMD64_SHA=$(curl -sL "https://github.com/r4b2/gote/releases/download/v${VERSION}/gote-macos-amd64.app.zip" | shasum -a 256 | cut -d' ' -f1)
+            ARM64_SHA=$(curl -sL "https://github.com/r4b2/gote/releases/download/v${VERSION}/gote-macos-arm64.app.zip" | shasum -a 256 | cut -d' ' -f1)
             
             if [[ -n "$AMD64_SHA" && -n "$ARM64_SHA" && "$AMD64_SHA" != "da39a3ee5e6b4b0d3255bfef95601890afd80709" && "$ARM64_SHA" != "da39a3ee5e6b4b0d3255bfef95601890afd80709" ]]; then
               echo "Successfully calculated checksums:"
@@ -281,18 +281,18 @@ jobs:
             version "${VERSION}"
             
             on_intel do
-              url "https://github.com/yggdrion/gote/releases/download/v#{version}/gote-macos-amd64.app.zip"
+              url "https://github.com/r4b2/gote/releases/download/v#{version}/gote-macos-amd64.app.zip"
               sha256 "${AMD64_SHA}"
             end
             
             on_arm do
-              url "https://github.com/yggdrion/gote/releases/download/v#{version}/gote-macos-arm64.app.zip"
+              url "https://github.com/r4b2/gote/releases/download/v#{version}/gote-macos-arm64.app.zip"
               sha256 "${ARM64_SHA}"
             end
             
             name "Gote"
             desc "Secure note-taking application built with Tauri"
-            homepage "https://github.com/yggdrion/gote"
+            homepage "https://github.com/r4b2/gote"
 
             livecheck do
               url :url
