@@ -1,3 +1,11 @@
+## [1.9.3](https://github.com/r4b2/gote/compare/v1.9.2...v1.9.3) (2026-12-22)
+
+### 🔧 Chores
+
+* **github-actions:** Update actions-rust-lang/setup-rust-toolchain action to v2.0.2 ([#103](https://github.com/r4b2/gote/issues/103)) ([01d5997](https://github.com/r4b2/gote/commit/01d5997210e7a52a5fc3f861a6b5c6e2184f5500))
+* **rust:** Update rust ([#102](https://github.com/r4b2/gote/issues/102)) ([b61877c](https://github.com/r4b2/gote/commit/b61877c21cd8978e1b7b28d61ab8fd4feff76a02))
+* **tauri:** Update tauri to v2.13.1 ([#104](https://github.com/r4b2/gote/issues/104)) ([356991f](https://github.com/r4b2/gote/commit/356991f348d4857db1288ac5dc028b5636dd1303))
+
 ## [1.9.2](https://github.com/r4b2/gote/compare/v1.9.1...v1.9.2) (2026-12-07)
 
 ### 🐛 Bug Fixes
